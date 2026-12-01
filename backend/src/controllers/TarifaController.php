@@ -14,7 +14,7 @@ class TarifaController
     // GET /api/tarifas?tipo=BASE   (primer dropdown filtra el segundo)
     public static function listar(): void
     {
-        exigirRol(['Administrador']);
+        exigirRol([ROL_ADMIN, ROL_OFICIAL]);
         $sql = 'SELECT id, tipo_regla, clave, valor FROM risk_rates';
         $params = [];
         if (!empty($_GET['tipo'])) {
@@ -29,7 +29,7 @@ class TarifaController
     // PUT /api/tarifas/{id}   { "valor": 45 }
     public static function actualizar(int $id): void
     {
-        exigirRol(['Administrador']);
+        exigirRol([ROL_ADMIN]);
         $valor = leerJson()['valor'] ?? null;
         if (is_string($valor) && preg_match('/^\d+$/', $valor)) {
             $valor = (int) $valor;

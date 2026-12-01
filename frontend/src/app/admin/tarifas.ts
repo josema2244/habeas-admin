@@ -1,8 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ApiService, Tarifa } from './api.service';
-import { leerError } from './errores';
+import { ApiService } from '../core/api.service';
+import { Tarifa } from '../core/modelos';
+import { leerError } from '../core/errores';
 
 @Component({
   selector: 'app-tarifas',
@@ -13,6 +14,11 @@ import { leerError } from './errores';
         <h2>Tarifas de riesgo</h2>
         <span class="etiqueta">Versión de reglas: {{ version() ?? '-' }}</span>
       </div>
+      <p class="ayuda">
+        Puntaje = base de la categoría + recargos − descuentos por medidas de seguridad (de 0 a 100).
+        Cada cambio sube la versión de las reglas. Las declaraciones guardan la versión con la que se
+        calcularon, y el dashboard las recalcula con las reglas vigentes para que las temporadas se puedan comparar.
+      </p>
 
       <form [formGroup]="form" (ngSubmit)="guardar()">
         <div class="grid">

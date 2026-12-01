@@ -1,11 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ApiService, Opcion, UsuarioFila } from './api.service';
-import { leerError } from './errores';
+import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { ApiService } from '../core/api.service';
+import { Opcion, UsuarioFila } from '../core/modelos';
+import { leerError } from '../core/errores';
+import { EstadoEtiqueta } from '../compartido/etiquetas';
 
 @Component({
   selector: 'app-usuarios',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, FormsModule, EstadoEtiqueta],
   template: `
     <section class="card">
       <div class="encabezado">
@@ -13,12 +15,31 @@ import { leerError } from './errores';
         <button type="button" (click)="nuevo()">Nuevo usuario</button>
       </div>
 
+      <div class="filtros">
+        <label>
+          Área
+          <select [(ngModel)]="filtroArea" (ngModelChange)="cargar()">
+            <option [ngValue]="null">Todas</option>
+            @for (a of areas(); track a.id) { <option [ngValue]="a.id">{{ a.nombre }}</option> }
+          </select>
+        </label>
+        <label>
+          Rol
+          <select [(ngModel)]="filtroRol" (ngModelChange)="cargar()">
+            <option [ngValue]="null">Todos</option>
+            @for (r of roles(); track r.id) { <option [ngValue]="r.id">{{ r.nombre }}</option> }
+          </select>
+        </label>
+      </div>
+
       @if (mensaje()) { <p class="ok">{{ mensaje() }}</p> }
+      @if (errorLista()) { <p class="error">{{ errorLista() }}</p> }
 
       <table>
         <thead>
           <tr>
-            <th>Nombre</th><th>Correo</th><th>Cédula</th><th>Rol</th><th>Área</th><th>Estado</th><th></th>
+            <th>Nombre</th><th>Correo</th><th>Cédula</th><th>Rol</th><th>Área</th>
+            <th class="num">Trámites</th><th class="num">Declaraciones</th><th>Estado</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -28,18 +49,21 @@ import { leerError } from './errores';
               <td>{{ u.correo }}</td>
               <td>{{ u.cedula }}</td>
               <td>{{ u.rol }}</td>
-              <td>{{ u.area }}</td>
+              <td>{{ u.area ?? '-' }}</td>
+              <td class="num">{{ u.tramites }}</td>
+              <td class="num">{{ u.declaraciones }}</td>
+              <td><app-estado [estado]="u.activo ? 'Activo' : 'Inactivo'" /></td>
               <td>
-                @if (u.activo) { <span class="etiqueta">Activo</span> }
-                @else { <span class="etiqueta off">Inactivo</span> }
-              </td>
-              <td class="acciones">
-                <button type="button" class="secundario" (click)="editar(u)">Editar</button>
-                <button type="button" class="secundario" (click)="alternar(u)">
-                  {{ u.activo ? 'Desactivar' : 'Activar' }}
-                </button>
+                <div class="acciones">
+                  <button type="button" class="secundario" (click)="editar(u)">Editar</button>
+                  <button type="button" class="secundario" (click)="alternar(u)">
+                    {{ u.activo ? 'Desactivar' : 'Activar' }}
+                  </button>
+                </div>
               </td>
             </tr>
+          } @empty {
+            <tr><td colspan="9" class="vacio">No hay usuarios con esos filtros</td></tr>
           }
         </tbody>
       </table>
@@ -88,7 +112,7 @@ import { leerError } from './errores';
             <label>
               Área
               <select formControlName="area_id">
-                <option [ngValue]="null">Selecciona un área</option>
+                <option [ngValue]="null">Sin área</option>
                 @for (a of areas(); track a.id) {
                   <option [ngValue]="a.id">{{ a.nombre }}</option>
                 }
@@ -119,7 +143,10 @@ export class Usuarios implements OnInit {
   editandoId = signal<number | null>(null);
   errores = signal<Record<string, string>>({});
   error = signal('');
+  errorLista = signal('');
   mensaje = signal('');
+  filtroArea: number | null = null;
+  filtroRol: number | null = null;
 
   // La cédula NO se valida aquí: la valida el servidor antes de guardar.
   form = this.fb.group({
@@ -138,11 +165,12 @@ export class Usuarios implements OnInit {
   }
 
   cargar(): void {
-    this.api.usuarios().subscribe((u) => this.usuarios.set(u));
+    this.api.usuarios({ area_id: this.filtroArea, role_id: this.filtroRol }).subscribe((u) => this.usuarios.set(u));
   }
 
   private limpiarMensajes(): void {
     this.error.set('');
+    this.errorLista.set('');
     this.errores.set({});
     this.mensaje.set('');
   }
@@ -200,8 +228,11 @@ export class Usuarios implements OnInit {
   alternar(u: UsuarioFila): void {
     this.limpiarMensajes();
     this.api.estadoUsuario(u.id).subscribe({
-      next: () => this.cargar(),
-      error: (e) => this.mensaje.set(''),
+      next: (r) => {
+        this.mensaje.set(`${u.nombre} quedó ${r.activo ? 'activo' : 'inactivo'}`);
+        this.cargar();
+      },
+      error: (e) => this.errorLista.set(leerError(e).mensaje),
     });
   }
 }

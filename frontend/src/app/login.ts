@@ -1,7 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AuthService } from './auth.service';
+import { AuthService } from './core/auth.service';
+import { leerError } from './core/errores';
 
 @Component({
   selector: 'app-login',
@@ -10,7 +11,7 @@ import { AuthService } from './auth.service';
     <main class="login">
       <form class="card" [formGroup]="form" (ngSubmit)="entrar()">
         <h1>Habeas</h1>
-        <p class="sub">Administración</p>
+        <p class="sub">Cumplimiento de la Ley de Protección de Datos Personales</p>
 
         <label>
           Correo
@@ -53,19 +54,15 @@ export class Login {
     this.cargando.set(true);
     const { correo, password } = this.form.getRawValue();
 
+    // Cada rol entra a su propio panel.
     this.auth.login(correo, password).subscribe({
-      next: (r) => {
+      next: () => {
         this.cargando.set(false);
-        if (r.usuario.rol !== 'Administrador') {
-          this.auth.logout();
-          this.error.set('Este módulo es solo para administradores');
-          return;
-        }
-        this.router.navigate(['/admin']);
+        this.router.navigateByUrl(this.auth.inicio());
       },
       error: (e) => {
         this.cargando.set(false);
-        this.error.set(e.error?.error ?? 'No se pudo conectar con el servidor');
+        this.error.set(leerError(e).mensaje);
       },
     });
   }

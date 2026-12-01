@@ -1,6 +1,12 @@
 <?php
 require_once __DIR__ . '/env.php';
 require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/db.php';
+
+// Nombres de los roles tal como están en la tabla roles.
+const ROL_ADMIN       = 'Administrador';
+const ROL_OFICIAL     = 'Oficial de cumplimiento';
+const ROL_RESPONSABLE = 'Responsable de área';
 
 function b64url(string $d): string
 {
@@ -40,10 +46,16 @@ function verificarToken(string $token): ?array
     return $datos;
 }
 
-// Middleware: exige un token válido. Devuelve los datos del usuario.
+// Middleware: exige un token válido y que el usuario siga activo.
+// El rol y el área se leen de la base, así un cambio del administrador
+// se aplica de inmediato aunque el token todavía no haya vencido.
 function usuarioActual(): array
 {
-    $cabecera = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    static $usuario = null;
+    if ($usuario !== null) {
+        return $usuario;
+    }
+    $cabecera = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
     if (!preg_match('/^Bearer\s+(.+)$/i', $cabecera, $m)) {
         responder(['error' => 'Falta el token de acceso'], 401);
     }
@@ -51,7 +63,21 @@ function usuarioActual(): array
     if ($datos === null) {
         responder(['error' => 'Token inválido o vencido'], 401);
     }
-    return $datos;
+    $st = db()->prepare(
+        'SELECT u.id, u.nombre, u.correo, u.area_id, a.nombre AS area, r.nombre AS rol
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         LEFT JOIN areas a ON a.id = u.area_id
+         WHERE u.id = :id AND u.activo = TRUE'
+    );
+    $st->execute([':id' => (int) ($datos['id'] ?? 0)]);
+    $fila = $st->fetch();
+    if (!$fila) {
+        responder(['error' => 'Tu usuario está inactivo o ya no existe'], 401);
+    }
+    $fila['id'] = (int) $fila['id'];
+    $fila['area_id'] = $fila['area_id'] !== null ? (int) $fila['area_id'] : null;
+    return $usuario = $fila;
 }
 
 // Middleware por rol: solo deja pasar a los roles indicados.
